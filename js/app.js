@@ -222,13 +222,13 @@
   let currentUser = null;
   let orderTabStatus = "";
 
-  const PAGE_META = {
-    dashboard: { title: "Dashboard", subtitle: "Ringkasan aktivitas usaha", kind: "turunan", badge: "RINGKASAN OTOMATIS" },
-    orders: { title: "Pesanan", subtitle: "Transaksi utama: menghubungkan Pelanggan, Layanan, dan Barang", kind: "transaksi", badge: "Transaksi" },
-    customers: { title: "Pelanggan", subtitle: "Data induk pelanggan dan riwayat kendaraan", kind: "master", badge: "Master Data" },
-    items: { title: "Barang", subtitle: "Data induk inventori produk dan stok", kind: "master", badge: "Master Data" },
-    services: { title: "Layanan", subtitle: "Data induk jenis layanan dan harganya", kind: "master", badge: "Master Data" },
-    reports: { title: "Laporan", subtitle: "Analisis pendapatan dan rekap pesanan (bersumber dari Pesanan)", kind: "turunan", badge: "RINGKASAN OTOMATIS" },
+    const PAGE_META = {
+    dashboard: { title: "Dashboard", subtitle: "Ringkasan aktivitas usaha" },
+    orders: { title: "Pesanan", subtitle: "Transaksi utama: menghubungkan Pelanggan, Layanan, dan Barang" },
+    customers: { title: "Pelanggan", subtitle: "Data induk pelanggan dan riwayat kendaraan" },
+    items: { title: "Barang", subtitle: "Data induk inventori produk dan stok" },
+    services: { title: "Layanan", subtitle: "Data induk jenis layanan dan harganya" },
+    reports: { title: "Laporan", subtitle: "Analisis pendapatan dan rekap pesanan (bersumber dari Pesanan)" },
   };
 
   /* ---------------- Modal Konfirmasi ---------------- */
@@ -340,9 +340,6 @@
     );
     $("#pageTitle").textContent = PAGE_META[page].title;
     $("#pageSubtitle").textContent = PAGE_META[page].subtitle;
-    const badge = $("#pageBadge");
-    badge.textContent = PAGE_META[page].badge;
-    badge.dataset.kind = PAGE_META[page].kind;
 
     if (page === "dashboard") renderDashboard();
     if (page === "orders") renderOrders();
