@@ -1283,3 +1283,175 @@ body {
   opacity: .75;
   margin-top: .15rem;
 }
+
+/* =========================================================
+   FIX TAMPILAN 
+   ========================================================= */
+:root {
+  --sidebar-width: 280px !important;
+}
+
+.sidebar {
+  width: 280px !important;
+  font-size: 1rem;
+}
+
+.sidebar-brand {
+  flex-shrink: 0;
+  padding: 1.15rem 1rem !important;
+  gap: .75rem !important;
+}
+
+.sidebar-title {
+  font-size: 1.25rem !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-nav {
+  overflow-y: auto !important;
+  min-height: 0;
+  padding: .75rem .65rem !important;
+}
+
+.nav-link {
+  font-size: 1rem !important;
+  padding: .75rem .85rem !important;
+  gap: .75rem !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  color: #c7c2b8;
+}
+
+.nav-link i {
+  font-size: 1.2rem !important;
+  width: 22px !important;
+  flex: 0 0 22px;
+  text-align: center;
+}
+
+.nav-link.active {
+  color: #1a1400 !important;
+}
+
+.nav-group-label {
+  font-size: .75rem !important;
+  padding: .9rem .85rem .35rem !important;
+  flex-shrink: 0;
+  color: var(--gold-dark);
+}
+
+.sidebar-footer {
+  flex-shrink: 0;
+  padding: .75rem .65rem !important;
+}
+
+/* Pastikan konten utama mengikuti lebar sidebar baru */
+.content {
+  margin-left: 280px;
+}
+
+/* Logo bulat tidak gepeng */
+.brand-logo.logo-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50% !important;
+}
+
+/* Responsive: di HP sidebar kembali ke 0 margin */
+@media (max-width: 991.98px) {
+  .content { margin-left: 0 !important; }
+  .sidebar { width: 280px !important; }
+}
+
+/* =========================================================
+   FIX UKURAN STANDAR (Zoom 100%)
+   ========================================================= */
+html {
+  font-size: 16px !important; /* Standar Bootstrap */
+}
+
+body {
+  font-size: 1rem !important;
+  line-height: 1.5 !important;
+}
+
+/* ---------- Topbar ---------- */
+.topbar-title    { font-size: 1.35rem !important; }
+.topbar-sub      { font-size: .85rem !important; }
+#userName        { font-size: 1rem !important; }
+#userEmail       { font-size: .85rem !important; }
+.avatar          { font-size: 1rem !important; width: 42px !important; height: 42px !important; }
+
+/* ---------- Sidebar (tetap rapi 280px) ---------- */
+:root { --sidebar-width: 280px !important; }
+.sidebar { width: 280px !important; }
+.content { margin-left: 280px !important; }
+.sidebar-title   { font-size: 1.15rem !important; }
+.nav-link        { font-size: .95rem !important; padding: .65rem .85rem !important; gap: .7rem !important; }
+.nav-link i      { font-size: 1.1rem !important; width: 20px !important; }
+.nav-group-label { font-size: .72rem !important; padding: .8rem .85rem .3rem !important; }
+
+/* ---------- Brand & Auth ---------- */
+.brand-title     { font-size: 1.6rem !important; }
+.brand-sub       { font-size: .88rem !important; }
+.auth-heading    { font-size: 1.25rem !important; }
+
+/* ---------- Stat Cards ---------- */
+.stat-card              { padding: 1.2rem 1.1rem !important; }
+.stat-card .value       { font-size: 1.5rem !important; line-height: 1.2 !important; }
+.stat-card .label       { font-size: .78rem !important; letter-spacing: .3px !important; }
+.stat-card .icon        { width: 44px !important; height: 44px !important; font-size: 1.25rem !important; }
+.stat-card .value       { white-space: nowrap; } /* Cegah Rp 40.000 pecah jadi 2 baris */
+
+/* ---------- Card Header & Tabel ---------- */
+.card-header h6  { font-size: 1rem !important; }
+.card-header     { padding: 1rem 1.2rem !important; }
+.table th        { font-size: .8rem !important; padding: 1rem 1rem !important; }
+.table td        { font-size: .92rem !important; padding: 1rem 1rem !important; }
+.table td .small,
+.table td small  { font-size: .8rem !important; }
+
+/* ---------- Button, Form, Badge ---------- */
+.btn             { font-size: .9rem !important; padding: .5rem .95rem !important; }
+.btn-sm          { font-size: .82rem !important; padding: .4rem .75rem !important; }
+.action-btn      { font-size: .95rem !important; min-width: 36px !important; height: 36px !important; }
+.form-control,
+.form-select     { font-size: .95rem !important; padding: .55rem .85rem !important; }
+.form-control-sm,
+.form-select-sm  { font-size: .85rem !important; padding: .45rem .75rem !important; }
+.form-label      { font-size: .88rem !important; }
+.form-text       { font-size: .8rem !important; }
+.input-group-text { font-size: .95rem !important; }
+.status-badge    { font-size: .75rem !important; padding: .4rem .75rem !important; }
+.badge           { font-size: .78rem !important; padding: .4rem .6rem !important; }
+
+/* ---------- Order Tabs, List, Modal, Receipt ---------- */
+.order-status-tab { font-size: .88rem !important; padding: .45rem .9rem !important; }
+.order-status-tab .tab-count { font-size: .76rem !important; }
+.list-group-flush > .list-group-item { font-size: .95rem !important; }
+.modal-title     { font-size: 1.15rem !important; }
+.modal-body      { font-size: .95rem !important; }
+#receiptBody     { font-size: .9rem !important; }
+#receiptBody .small { font-size: .8rem !important; }
+.alert           { font-size: .92rem !important; padding: .8rem 1rem !important; }
+
+/* ---------- Empty state ---------- */
+#ordersEmpty, #itemsEmpty, #servicesEmpty, #customersEmpty { font-size: 1rem !important; }
+#ordersEmpty i, #itemsEmpty i, #servicesEmpty i, #customersEmpty i { font-size: 3rem !important; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 991.98px) {
+  .content { margin-left: 0 !important; }
+}
+@media (max-width: 767.98px) {
+  html { font-size: 15px !important; }
+  .topbar-title    { font-size: 1.2rem !important; }
+  .stat-card .value { font-size: 1.35rem !important; }
+  .table td, .table-stack tbody td { font-size: .9rem !important; }
+  .nav-link        { font-size: .92rem !important; }
+}
