@@ -1,20 +1,7 @@
-/* =========================================================
-   CarsotoCare — Aplikasi Manajemen Car Wash & Perawatan
-   Frontend murni + localStorage. Tanpa backend.
-   ========================================================= */
 (function () {
   "use strict";
 
-  /* ---------------- Konstanta & Storage ---------------- */
-  const KEYS = {
-    session: "carsotocare_session",
-    orders: "carsotocare_orders",
-    items: "carsotocare_items",
-    services: "carsotocare_services",
-    customers: "carsotocare_customers",
-    seq: "carsotocare_seq",
-  };
-
+  /* ---------------- Konstanta ---------------- */
   const STATUS = {
     baru: { label: "Baru", cls: "st-baru" },
     proses: { label: "Diproses", cls: "st-proses" },
@@ -27,165 +14,57 @@
   const ACTIVE_STATUSES = ["baru", "proses"];
 
   const DEFAULT_SERVICES = [
-    { id: "svc-cuci-biasa", code: "LYN-001", name: "Cuci Biasa", price: 25000 },
-    { id: "svc-cuci-premium", code: "LYN-002", name: "Cuci Premium", price: 40000 },
-    { id: "svc-detailing", code: "LYN-003", name: "Detailing", price: 250000 },
-    { id: "svc-ganti-oli", code: "LYN-004", name: "Ganti Oli", price: 50000 },
-    { id: "svc-poles-body", code: "LYN-005", name: "Poles Body", price: 150000 },
-    { id: "svc-salon", code: "LYN-006", name: "Salon Mobil", price: 100000 },
-    { id: "svc-service", code: "LYN-007", name: "Service", price: 75000 },
+    { id: "svc-cuci-biasa", code: "LYN-001", name: "Cuci Biasa", price: 25000, active: true },
+    { id: "svc-cuci-premium", code: "LYN-002", name: "Cuci Premium", price: 40000, active: true },
+    { id: "svc-detailing", code: "LYN-003", name: "Detailing", price: 250000, active: true },
+    { id: "svc-ganti-oli", code: "LYN-004", name: "Ganti Oli", price: 50000, active: true },
+    { id: "svc-poles-body", code: "LYN-005", name: "Poles Body", price: 150000, active: true },
+    { id: "svc-salon", code: "LYN-006", name: "Salon Mobil", price: 100000, active: true },
+    { id: "svc-service", code: "LYN-007", name: "Service", price: 75000, active: true },
   ];
 
-  const store = {
-    get(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch (e) { return fallback; }
-    },
-    set(key, value) { localStorage.setItem(key, JSON.stringify(value)); },
-    remove(key) { localStorage.removeItem(key); },
-  };
-
-  const db = {
-    orders: () => store.get(KEYS.orders, []),
-    saveOrders: (v) => store.set(KEYS.orders, v),
-    items: () => store.get(KEYS.items, []),
-    saveItems: (v) => store.set(KEYS.items, v),
-    customers: () => store.get(KEYS.customers, []),
-    saveCustomers: (v) => store.set(KEYS.customers, v),
-    services: () => {
-      let v = store.get(KEYS.services, null);
-      if (v === null) {
-        v = DEFAULT_SERVICES.map((s) => ({ ...s }));
-        store.set(KEYS.services, v);
-      }
-      return v;
-    },
-    saveServices: (v) => store.set(KEYS.services, v),
-    session: () => store.get(KEYS.session, null),
-    saveSession: (v) => store.set(KEYS.session, v),
-    clearSession: () => store.remove(KEYS.session),
-  };
-
-  /* 
-     Master data : Pelanggan (CUS), Barang (BRG), Layanan (LYN)
-     Transaksi   : Pesanan (ORD) -> menyimpan ID Pelanggan, ID Layanan, ID Barang
-     Turunan     : Dashboard & Laporan -> hanya membaca dari Pesanan/Barang        */
   const ID_FORMAT = {
     customer: { prefix: "CUS", pad: 4 },
     item: { prefix: "BRG", pad: 4 },
     service: { prefix: "LYN", pad: 3 },
   };
-  const isActive = (x) => !!x && x.active !== false;
-  const normPhone = (p) => String(p || "").replace(/\D/g, "");
-  function codeNumber(code) {
-    const m = /(\d+)$/.exec(code || "");
-    return m ? Number(m[1]) : 0;
-  }
-  function formatCode(kind, n) {
-    const f = ID_FORMAT[kind];
-    return f.prefix + "-" + String(n).padStart(f.pad, "0");
-  }
-  function nextCode(kind) {
-    const seq = store.get(KEYS.seq, {});
-    seq[kind] = (seq[kind] || 0) + 1;
-    store.set(KEYS.seq, seq);
-    return formatCode(kind, seq[kind]);
-  }
-  function nextOrderCode(year) {
-    const seq = store.get(KEYS.seq, {});
-    const k = "order-" + year;
-    seq[k] = (seq[k] || 0) + 1;
-    store.set(KEYS.seq, seq);
-    return "ORD-" + year + "-" + String(seq[k]).padStart(4, "0");
+
+  /* ---------------- State Global ---------------- */
+  let currentUser = null;
+  let orderTabStatus = "";
+  let cache = {
+    orders: [],
+    customers: [],
+    items: [],
+    services: [],
+    seq: {},
+  };
+
+  /* ---------------- API Helper ---------------- */
+  async function apiGet() {
+    const res = await fetch("/api/data");
+    if (!res.ok) throw new Error("Gagal memuat data dari server");
+    return res.json();
   }
 
-  // Data lama (tanpa ID) dilengkapi otomatis; aman dijalankan berulang.
-  function migrateData() {
-    const seq = store.get(KEYS.seq, {});
-    const bump = (k, n) => { if (n > (seq[k] || 0)) seq[k] = n; };
-
-    const assign = (list, kind, preset) => {
-      list.forEach((x) => {
-        if (!x.code && preset) { const pc = preset(x); if (pc) x.code = pc; }
-      });
-      list.forEach((x) => { if (x.code) bump(kind, codeNumber(x.code)); });
-      [...list]
-        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
-        .forEach((x) => {
-          if (!x.code) { seq[kind] = (seq[kind] || 0) + 1; x.code = formatCode(kind, seq[kind]); }
-          if (x.active === undefined) x.active = true;
-        });
-    };
-
-    const customers = db.customers();
-    const items = db.items();
-    const services = db.services();
-    assign(customers, "customer");
-    assign(items, "item");
-    assign(services, "service", (x) => { const d = DEFAULT_SERVICES.find((y) => y.id === x.id); return d ? d.code : null; });
-
-    const orders = db.orders();
-    orders.forEach((o) => {
-      const m = /^ORD-(\d{4})-(\d+)$/.exec(o.code || "");
-      if (m) bump("order-" + m[1], Number(m[2]));
+  async function apiPost(table, data) {
+    const res = await fetch("/api/data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table, data }),
     });
-    store.set(KEYS.seq, seq);
-    db.saveCustomers(customers);
-    db.saveItems(items);
-    db.saveServices(services);
+    if (!res.ok) throw new Error("Gagal menyimpan data");
+    return res.json();
+  }
 
-    const seen = new Set();
-    orders.forEach((o) => {
-      if (!o.customerId) {
-        const key = (o.customerName || "").trim().toLowerCase();
-        const c = customers.find((x) => (x.name || "").trim().toLowerCase() === key);
-        if (c) o.customerId = c.id;
-      }
-      if (o.serviceId === undefined) {
-        const sv = services.find((x) => x.name === o.serviceType);
-        o.serviceId = sv ? sv.id : "";
-      }
-      if (!o.code || seen.has(o.code)) {
-        const yr = new Date(o.createdAt || Date.now()).getFullYear();
-        o.code = nextOrderCode(yr);
-      }
-      seen.add(o.code);
+  async function apiDelete(table, id) {
+    const res = await fetch("/api/data", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table, id }),
     });
-    db.saveOrders(orders);
-  }
-
-  // Peta ID -> data master, supaya halaman transaksi/turunan selalu membaca nilai terbaru dari master
-  function lookups() {
-    const m = { customers: {}, services: {}, items: {} };
-    db.customers().forEach((c) => { m.customers[c.id] = c; });
-    db.services().forEach((c) => { m.services[c.id] = c; });
-    db.items().forEach((c) => { m.items[c.id] = c; });
-    return m;
-  }
-  const orderCustomerName = (o, m) => (m.customers[o.customerId] || {}).name || o.customerName || "-";
-  const orderCustomerCode = (o, m) => (m.customers[o.customerId] || {}).code || "-";
-  const orderServiceName = (o, m) => (m.services[o.serviceId] || {}).name || o.serviceType || "Tanpa Layanan";
-  const orderServiceCode = (o, m) => (m.services[o.serviceId] || {}).code || "-";
-  function calcRevenue(orders) {
-    return orders.filter((o) => REVENUE_STATUSES.includes(o.status))
-      .reduce((s, o) => s + (Number(o.price) || 0), 0);
-  }
-  // Nonaktifkan master yang sudah dipakai pesanan (tidak dihapus agar ID tidak yatim)
-  function setActive(kind, id, value) {
-    const map = {
-      customer: [db.customers, db.saveCustomers, renderCustomers],
-      item: [db.items, db.saveItems, renderItems],
-      service: [db.services, db.saveServices, renderServices],
-    }[kind];
-    const list = map[0]();
-    const rec = list.find((x) => x.id === id);
-    if (!rec) return;
-    rec.active = value;
-    map[1](list);
-    map[2]();
-    renderDashboard();
+    if (!res.ok) throw new Error("Gagal menghapus data");
+    return res.json();
   }
 
   /* ---------------- Utilitas ---------------- */
@@ -217,19 +96,83 @@
     el.classList.remove("d-none");
   }
   function hideAlert(el) { el.classList.add("d-none"); }
+  const isActive = (x) => !!x && x.active !== false;
+  const normPhone = (p) => String(p || "").replace(/\D/g, "");
+  function codeNumber(code) {
+    const m = /(\d+)$/.exec(code || "");
+    return m ? Number(m[1]) : 0;
+  }
+  function formatCode(kind, n) {
+    const f = ID_FORMAT[kind];
+    return f.prefix + "-" + String(n).padStart(f.pad, "0");
+  }
+  function nextCodeLocal(kind, existingList) {
+    let max = 0;
+    (existingList || []).forEach((x) => {
+      const n = codeNumber(x.code);
+      if (n > max) max = n;
+    });
+    return formatCode(kind, max + 1);
+  }
+  function nextOrderCode(year, ordersList) {
+    let max = 0;
+    (ordersList || []).forEach((o) => {
+      const m = /^ORD-(\d{4})-(\d+)$/.exec(o.code || "");
+      if (m && Number(m[1]) === year) {
+        const n = Number(m[2]);
+        if (n > max) max = n;
+      }
+    });
+    return "ORD-" + year + "-" + String(max + 1).padStart(4, "0");
+  }
 
-  /* ---------------- State UI ---------------- */
-  let currentUser = null;
-  let orderTabStatus = "";
+  function lookups() {
+    const m = { customers: {}, services: {}, items: {} };
+    cache.customers.forEach((c) => { m.customers[c.id] = c; });
+    cache.services.forEach((c) => { m.services[c.id] = c; });
+    cache.items.forEach((c) => { m.items[c.id] = c; });
+    return m;
+  }
+  const orderCustomerName = (o, m) => (m.customers[o.customerId] || {}).name || o.customerName || "-";
+  const orderCustomerCode = (o, m) => (m.customers[o.customerId] || {}).code || "-";
+  const orderServiceName = (o, m) => (m.services[o.serviceId] || {}).name || o.serviceType || "Tanpa Layanan";
+  const orderServiceCode = (o, m) => (m.services[o.serviceId] || {}).code || "-";
+  function calcRevenue(orders) {
+    return orders.filter((o) => REVENUE_STATUSES.includes(o.status))
+      .reduce((s, o) => s + (Number(o.price) || 0), 0);
+  }
 
-    const PAGE_META = {
-    dashboard: { title: "Dashboard", subtitle: "Ringkasan aktivitas usaha" },
-    orders: { title: "Pesanan", subtitle: "Transaksi utama: menghubungkan Pelanggan, Layanan, dan Barang" },
-    customers: { title: "Pelanggan", subtitle: "Data induk pelanggan dan riwayat kendaraan" },
-    items: { title: "Barang", subtitle: "Data induk inventori produk dan stok" },
-    services: { title: "Layanan", subtitle: "Data induk jenis layanan dan harganya" },
-    reports: { title: "Laporan", subtitle: "Analisis pendapatan dan rekap pesanan (bersumber dari Pesanan)" },
-  };
+  /* ---------------- Muat Data dari Server ---------------- */
+  async function loadData() {
+    const data = await apiGet();
+    cache.orders = data.orders || [];
+    cache.customers = data.customers || [];
+    cache.items = data.items || [];
+    cache.services = data.services || [];
+
+    // Normalisasi format data dari DB (snake_case -> camelCase)
+    cache.orders = cache.orders.map((o) => ({
+      id: o.id, code: o.code, customerId: o.customer_id, customerName: o.customer_name,
+      phone: o.phone, plate: o.plate, carType: o.car_type, serviceId: o.service_id,
+      serviceType: o.service_type, itemSubtotal: Number(o.item_subtotal) || 0,
+      serviceFee: Number(o.service_fee) || 0, price: Number(o.price) || 0,
+      status: o.status, notes: o.notes, items: o.items || [], createdAt: o.created_at,
+    }));
+    cache.customers = cache.customers.map((c) => ({
+      id: c.id, code: c.code, active: c.active, name: c.name, phone: c.phone,
+      email: c.email, plate: c.plate, carType: c.car_type, address: c.address,
+      notes: c.notes, createdAt: c.created_at,
+    }));
+    cache.items = cache.items.map((i) => ({
+      id: i.id, code: i.code, active: i.active, name: i.name, category: i.category,
+      stock: Number(i.stock) || 0, cost: Number(i.cost) || 0, price: Number(i.price) || 0,
+      createdAt: i.created_at,
+    }));
+    cache.services = cache.services.map((s) => ({
+      id: s.id, code: s.code, active: s.active, name: s.name, price: Number(s.price) || 0,
+      createdAt: s.created_at,
+    }));
+  }
 
   /* ---------------- Modal Konfirmasi ---------------- */
   let confirmCallback = null;
@@ -281,9 +224,16 @@
   };
 
   function initAuth() {
-    const session = db.session();
-    if (session && session.userId === ADMIN.id) {
-      currentUser = ADMIN; showApp(); return;
+    const session = localStorage.getItem("carsotocare_session");
+    if (session) {
+      try {
+        const s = JSON.parse(session);
+        if (s && s.userId === ADMIN.id) {
+          currentUser = ADMIN;
+          showApp();
+          return;
+        }
+      } catch (e) {}
     }
     showAuth();
   }
@@ -297,7 +247,13 @@
     $("#userName").textContent = currentUser.name;
     $("#userEmail").textContent = currentUser.email;
     $("#userInitial").textContent = (currentUser.name || "U").charAt(0).toUpperCase();
-    navigate("dashboard");
+    // Muat data dulu, baru navigasi
+    loadData().then(() => {
+      navigate("dashboard");
+    }).catch((err) => {
+      console.error(err);
+      alert("Gagal memuat data dari server: " + err.message);
+    });
   }
   function handleLogin(e) {
     e.preventDefault();
@@ -308,7 +264,7 @@
       showAlert($("#authAlert"), "danger", "Username atau kata sandi salah.");
       return;
     }
-    db.saveSession({ userId: ADMIN.id, loginAt: new Date().toISOString() });
+    localStorage.setItem("carsotocare_session", JSON.stringify({ userId: ADMIN.id, loginAt: new Date().toISOString() }));
     currentUser = ADMIN;
     $("#loginForm").reset();
     showApp();
@@ -316,7 +272,7 @@
   function handleLogout() {
     askConfirm("Yakin ingin keluar dari aplikasi?", {
       title: "Keluar", yesText: "Ya, Keluar", yesClass: "btn-danger",
-      onConfirm: () => { db.clearSession(); currentUser = null; showAuth(); },
+      onConfirm: () => { localStorage.removeItem("carsotocare_session"); currentUser = null; showAuth(); },
     });
   }
 
@@ -331,6 +287,15 @@
   }
 
   /* ---------------- Navigasi ---------------- */
+  const PAGE_META = {
+    dashboard: { title: "Dashboard", subtitle: "Ringkasan aktivitas usaha" },
+    orders: { title: "Pesanan", subtitle: "Transaksi utama: menghubungkan Pelanggan, Layanan, dan Barang" },
+    customers: { title: "Pelanggan", subtitle: "Data induk pelanggan dan riwayat kendaraan" },
+    items: { title: "Barang", subtitle: "Data induk inventori produk dan stok" },
+    services: { title: "Layanan", subtitle: "Data induk jenis layanan dan harganya" },
+    reports: { title: "Laporan", subtitle: "Analisis pendapatan dan rekap pesanan (bersumber dari Pesanan)" },
+  };
+
   function navigate(page) {
     if (!PAGE_META[page]) return;
     $$(".page").forEach((p) => p.classList.add("d-none"));
@@ -354,22 +319,20 @@
 
   /* ---------------- Dashboard ---------------- */
   function updateOrdersDot() {
-    const unprocessed = db.orders().filter((o) => o.status === "baru").length;
+    const unprocessed = cache.orders.filter((o) => o.status === "baru").length;
     $("#ordersNavDot").classList.toggle("d-none", unprocessed === 0);
   }
 
   function renderDashboard() {
     updateOrdersDot();
-    const orders = db.orders();
-    const items = db.items();
-    const customers = db.customers();
+    const orders = cache.orders;
+    const items = cache.items;
 
     const m = lookups();
     const totalRevenue = calcRevenue(orders);
     const activeCount = orders.filter((o) => ACTIVE_STATUSES.includes(o.status)).length;
     const lowStock = items.filter((i) => isActive(i) && (Number(i.stock) || 0) <= LOW_STOCK_THRESHOLD);
 
-    // Hitung data 7 hari terakhir untuk sparkline
     const last7 = Array.from({ length: 7 }).map((_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - (6 - i));
@@ -436,8 +399,6 @@
             </li>`).join("")}
         </ul>`;
     }
-
-    void customers;
   }
 
   /* ---------------- Pesanan ---------------- */
@@ -450,7 +411,7 @@
   ];
 
   function renderOrderTabs() {
-    const orders = db.orders();
+    const orders = cache.orders;
     const counts = {};
     orders.forEach((o) => { counts[o.status] = (counts[o.status] || 0) + 1; });
     $("#orderStatusTabs").innerHTML = ORDER_STATUS_TABS.map((t) => {
@@ -464,7 +425,7 @@
   }
 
   function renderOrderAlert() {
-    const unprocessed = db.orders().filter((o) => o.status === "baru").length;
+    const unprocessed = cache.orders.filter((o) => o.status === "baru").length;
     const el = $("#orderAlert");
     if (unprocessed > 0) {
       $("#orderAlertText").textContent =
@@ -480,7 +441,7 @@
     renderOrderAlert();
     const q = ($("#orderSearch").value || "").toLowerCase();
     const status = orderTabStatus;
-    let orders = db.orders();
+    let orders = cache.orders;
     const m = lookups();
 
     if (q) {
@@ -548,13 +509,13 @@
   }
 
   function renderOrderItems(selected) {
-    const items = db.items();
+    const items = cache.items;
     const rows = (selected && selected.length) ? selected : [{}];
     $("#orderItemsList").innerHTML = rows.map((s) => orderItemRowHTML(items, s)).join("");
   }
 
   function orderItemsFromForm() {
-    const items = db.items();
+    const items = cache.items;
     const out = [];
     $$("#orderItemsList .order-item-row").forEach((row) => {
       const sel = row.querySelector(".order-item-select");
@@ -580,20 +541,8 @@
     $("#orderTotalDisplay").textContent = formatIDR(total);
   }
 
-  function applyStockDelta(deltas) {
-    const items = db.items();
-    items.forEach((it) => {
-      if (deltas[it.id]) {
-        it.stock = (Number(it.stock) || 0) - deltas[it.id];
-        if (it.stock < 0) it.stock = 0;
-      }
-    });
-    db.saveItems(items);
-  }
-
-  /* ---- Dropdown pelanggan di form pesanan ---- */
   function renderCustomerOptions(selectedId) {
-    const customers = db.customers();
+    const customers = cache.customers;
     const sel = $("#orderCustomerSelect");
     let options = `<option value="">-- Pelanggan Baru / Manual --</option>`;
     options += customers.filter((c) => isActive(c) || c.id === selectedId).map((c) => {
@@ -606,7 +555,7 @@
 
   function updateOrderCustomerInfo() {
     const id = $("#orderCustomerSelect").value;
-    const c = id ? db.customers().find((x) => x.id === id) : null;
+    const c = id ? cache.customers.find((x) => x.id === id) : null;
     $("#orderCustomer").readOnly = !!c;
     $("#orderPhone").readOnly = !!c;
     $("#orderCustomerIdText").textContent = c
@@ -615,7 +564,7 @@
   }
 
   function fillOrderFormFromCustomer(customerId) {
-    const c = db.customers().find((x) => x.id === customerId);
+    const c = cache.customers.find((x) => x.id === customerId);
     if (!c) return;
     $("#orderCustomer").value = c.name || "";
     $("#orderPhone").value = c.phone || "";
@@ -628,22 +577,20 @@
     }
   }
 
-  /* ---- Cari/buat pelanggan otomatis dari pesanan ---- */
-  function findOrCreateCustomerFromOrder(data, selectedId) {
-    if (!data.customerName) return;
-    const customers = db.customers();
+  async function findOrCreateCustomerFromOrder(data, selectedId) {
+    if (!data.customerName) return null;
     let cust = null;
-    if (selectedId) cust = customers.find((c) => c.id === selectedId) || null;
+    if (selectedId) cust = cache.customers.find((c) => c.id === selectedId) || null;
     const ph = normPhone(data.phone);
-    if (!cust && ph) cust = customers.find((c) => normPhone(c.phone) === ph) || null;
+    if (!cust && ph) cust = cache.customers.find((c) => normPhone(c.phone) === ph) || null;
     if (!cust && !ph) {
       const key = data.customerName.trim().toLowerCase();
-      cust = customers.find((c) => (c.name || "").trim().toLowerCase() === key) || null;
+      cust = cache.customers.find((c) => (c.name || "").trim().toLowerCase() === key) || null;
     }
     if (!cust) {
       cust = {
         id: uid("c"),
-        code: nextCode("customer"),
+        code: nextCodeLocal("customer", cache.customers),
         active: true,
         name: data.customerName.trim(),
         phone: data.phone || "",
@@ -654,14 +601,16 @@
         notes: "",
         createdAt: new Date().toISOString(),
       };
-      customers.push(cust);
+      await apiPost("customers", cust);
+      cache.customers.push(cust);
     } else {
-      if (!cust.phone && data.phone) cust.phone = data.phone;
-      if (!cust.plate && data.plate) cust.plate = data.plate;
-      if (!cust.carType && data.carType) cust.carType = data.carType;
-      if (!isActive(cust)) cust.active = true; // pelanggan lama datang lagi
+      let changed = false;
+      if (!cust.phone && data.phone) { cust.phone = data.phone; changed = true; }
+      if (!cust.plate && data.plate) { cust.plate = data.plate; changed = true; }
+      if (!cust.carType && data.carType) { cust.carType = data.carType; changed = true; }
+      if (!isActive(cust)) { cust.active = true; changed = true; }
+      if (changed) await apiPost("customers", cust);
     }
-    db.saveCustomers(customers);
     return cust;
   }
 
@@ -677,7 +626,7 @@
     let customerId = "";
 
     if (id) {
-      const o = db.orders().find((x) => x.id === id);
+      const o = cache.orders.find((x) => x.id === id);
       if (o) {
         $("#orderModalTitle").textContent = "Edit Pesanan";
         $("#orderId").value = o.id;
@@ -719,7 +668,7 @@
     );
   }
 
-  function persistOrder(id) {
+  async function persistOrder(id) {
     const data = {
       customerName: $("#orderCustomer").value.trim(),
       phone: $("#orderPhone").value.trim(),
@@ -729,10 +678,10 @@
     };
 
     const svcValue = $("#orderService").value;
-    const svc = (svcValue && svcValue !== "__legacy__") ? db.services().find((x) => x.id === svcValue) : null;
+    const svc = (svcValue && svcValue !== "__legacy__") ? cache.services.find((x) => x.id === svcValue) : null;
     if (svc) { data.serviceId = svc.id; data.serviceType = svc.name; }
     else if (svcValue === "__legacy__" && id) {
-      const prev = db.orders().find((x) => x.id === id);
+      const prev = cache.orders.find((x) => x.id === id);
       data.serviceId = ""; data.serviceType = prev ? prev.serviceType : "Tanpa Layanan";
     } else { data.serviceId = ""; data.serviceType = "Tanpa Layanan"; }
 
@@ -742,12 +691,9 @@
     data.serviceFee = calc.fee;
     data.price = calc.total;
 
-    const orders = db.orders();
-    const items = db.items();
-
     const deltas = {};
     if (id) {
-      const existing = orders.find((x) => x.id === id);
+      const existing = cache.orders.find((x) => x.id === id);
       if (existing && existing.items) {
         existing.items.forEach((oi) => { deltas[oi.itemId] = (deltas[oi.itemId] || 0) - Number(oi.qty || 0); });
       }
@@ -757,33 +703,48 @@
     for (const iid of Object.keys(deltas)) {
       const d = deltas[iid];
       if (d <= 0) continue;
-      const it = items.find((x) => x.id === iid);
+      const it = cache.items.find((x) => x.id === iid);
       if (it && (Number(it.stock) || 0) < d) {
         alert("Stok \"" + it.name + "\" tidak cukup. Sisa stok: " + (Number(it.stock) || 0) + ".");
         return;
       }
     }
 
-    applyStockDelta(deltas);
+    // Update stok barang ke server
+    const updatedItems = [];
+    for (const iid of Object.keys(deltas)) {
+      const d = deltas[iid];
+      if (d === 0) continue;
+      const it = cache.items.find((x) => x.id === iid);
+      if (it) {
+        it.stock = Math.max(0, (Number(it.stock) || 0) - d);
+        await apiPost("items", it);
+        updatedItems.push(it);
+      }
+    }
     data.items = newItems;
 
-    // Simpan / hubungkan pelanggan
-    const cust = findOrCreateCustomerFromOrder(data, $("#orderCustomerSelect").value);
+    const cust = await findOrCreateCustomerFromOrder(data, $("#orderCustomerSelect").value);
     if (cust) { data.customerId = cust.id; data.customerName = cust.name; }
 
     if (id) {
-      const idx = orders.findIndex((x) => x.id === id);
-      if (idx >= 0) orders[idx] = { ...orders[idx], ...data };
+      const existing = cache.orders.find((x) => x.id === id);
+      const merged = { ...existing, ...data };
+      await apiPost("orders", merged);
+      const idx = cache.orders.findIndex((x) => x.id === id);
+      if (idx >= 0) cache.orders[idx] = merged;
     } else {
-      orders.push({
+      const newOrder = {
         ...data,
         id: uid("o"),
-        code: nextOrderCode(new Date().getFullYear()),
+        code: nextOrderCode(new Date().getFullYear(), cache.orders),
         status: "baru",
         createdAt: new Date().toISOString(),
-      });
+      };
+      await apiPost("orders", newOrder);
+      cache.orders.push(newOrder);
     }
-    db.saveOrders(orders);
+
     bootstrap.Modal.getOrCreateInstance($("#orderModal")).hide();
     renderOrders();
     renderItems();
@@ -793,8 +754,7 @@
   }
 
   function advanceOrder(id) {
-    const orders = db.orders();
-    const order = orders.find((x) => x.id === id);
+    const order = cache.orders.find((x) => x.id === id);
     if (!order) return;
     const i = STATUS_FLOW.indexOf(order.status);
     if (i < 0 || i >= STATUS_FLOW.length - 1) return;
@@ -822,35 +782,34 @@
     );
   }
 
-  function applyStatusChange(id, nextStatus) {
-    const fresh = db.orders();
-    const idx = fresh.findIndex((x) => x.id === id);
-    if (idx < 0) return;
-    fresh[idx].status = nextStatus;
-    db.saveOrders(fresh);
+  async function applyStatusChange(id, nextStatus) {
+    const order = cache.orders.find((x) => x.id === id);
+    if (!order) return;
+    order.status = nextStatus;
+    await apiPost("orders", order);
     renderOrders();
     renderDashboard();
   }
 
   function deleteOrder(id) {
-    const order = db.orders().find((x) => x.id === id);
+    const order = cache.orders.find((x) => x.id === id);
     if (!order) return;
     askConfirm(
       "Hapus pesanan \"" + (order.code || "") + "\"? Stok barang yang terpakai akan dikembalikan.",
       {
         title: "Hapus Pesanan", yesText: "Ya, Hapus", yesClass: "btn-danger",
-        onConfirm: () => {
-          const orders = db.orders();
-          const target = orders.find((x) => x.id === id);
-          if (target && target.items && target.items.length) {
-            const items = db.items();
-            target.items.forEach((oi) => {
-              const it = items.find((x) => x.id === oi.itemId);
-              if (it) it.stock = (Number(it.stock) || 0) + (Number(oi.qty) || 0);
-            });
-            db.saveItems(items);
+        onConfirm: async () => {
+          if (order.items && order.items.length) {
+            for (const oi of order.items) {
+              const it = cache.items.find((x) => x.id === oi.itemId);
+              if (it) {
+                it.stock = (Number(it.stock) || 0) + (Number(oi.qty) || 0);
+                await apiPost("items", it);
+              }
+            }
           }
-          db.saveOrders(orders.filter((x) => x.id !== id));
+          await apiDelete("orders", id);
+          cache.orders = cache.orders.filter((x) => x.id !== id);
           renderOrders(); renderItems(); renderDashboard();
         },
       }
@@ -859,7 +818,7 @@
 
   /* ---------------- Struk & QR ---------------- */
   function openReceipt(id) {
-    const o = db.orders().find((x) => x.id === id);
+    const o = cache.orders.find((x) => x.id === id);
     if (!o) return;
     const m = lookups();
 
@@ -906,11 +865,11 @@
     bootstrap.Modal.getOrCreateInstance($("#receiptModal")).show();
   }
 
-  /* ---------------- Pelanggan (BARU) ---------------- */
+  /* ---------------- Pelanggan ---------------- */
   function renderCustomers() {
     const q = ($("#customerSearch").value || "").toLowerCase();
-    const orders = db.orders();
-    let customers = db.customers();
+    const orders = cache.orders;
+    let customers = cache.customers;
 
     if (q) {
       customers = customers.filter((c) =>
@@ -956,7 +915,7 @@
     $("#customerCodeView").value = "Dibuat otomatis saat disimpan";
 
     if (id) {
-      const c = db.customers().find((x) => x.id === id);
+      const c = cache.customers.find((x) => x.id === id);
       if (c) {
         $("#customerModalTitle").textContent = "Edit Pelanggan";
         $("#customerId").value = c.id;
@@ -979,7 +938,7 @@
     const name = $("#customerName").value.trim();
     if (!name) { alert("Nama pelanggan wajib diisi."); return; }
     const ph = normPhone($("#customerPhone").value);
-    if (ph && db.customers().some((c) => c.id !== id && normPhone(c.phone) === ph)) {
+    if (ph && cache.customers.some((c) => c.id !== id && normPhone(c.phone) === ph)) {
       alert("No. HP sudah terdaftar pada pelanggan lain. Gunakan data pelanggan yang sudah ada.");
       return;
     }
@@ -993,7 +952,7 @@
     );
   }
 
-  function persistCustomer(id) {
+  async function persistCustomer(id) {
     const data = {
       name: $("#customerName").value.trim(),
       phone: $("#customerPhone").value.trim(),
@@ -1003,14 +962,17 @@
       address: $("#customerAddress").value.trim(),
       notes: $("#customerNotes").value.trim(),
     };
-    const customers = db.customers();
     if (id) {
-      const idx = customers.findIndex((x) => x.id === id);
-      if (idx >= 0) customers[idx] = { ...customers[idx], ...data };
+      const idx = cache.customers.findIndex((x) => x.id === id);
+      if (idx >= 0) {
+        cache.customers[idx] = { ...cache.customers[idx], ...data };
+        await apiPost("customers", cache.customers[idx]);
+      }
     } else {
-      customers.push({ ...data, id: uid("c"), code: nextCode("customer"), active: true, createdAt: new Date().toISOString() });
+      const newCust = { ...data, id: uid("c"), code: nextCodeLocal("customer", cache.customers), active: true, createdAt: new Date().toISOString() };
+      await apiPost("customers", newCust);
+      cache.customers.push(newCust);
     }
-    db.saveCustomers(customers);
     bootstrap.Modal.getOrCreateInstance($("#customerModal")).hide();
     renderCustomers();
     renderOrders();
@@ -1018,9 +980,9 @@
   }
 
   function deleteCustomer(id) {
-    const c = db.customers().find((x) => x.id === id);
+    const c = cache.customers.find((x) => x.id === id);
     if (!c) return;
-    if (db.orders().some((o) => o.customerId === id)) {
+    if (cache.orders.some((o) => o.customerId === id)) {
       askConfirm(
         "Pelanggan \"" + (c.name || "") + "\" (" + c.code + ") sudah dipakai pada pesanan sehingga tidak dapat dihapus. Nonaktifkan agar tidak muncul di pesanan baru? Riwayat pesanan tetap utuh.",
         { title: "Nonaktifkan Pelanggan", yesText: "Ya, Nonaktifkan", onConfirm: () => setActive("customer", id, false) }
@@ -1031,8 +993,9 @@
       "Hapus pelanggan \"" + (c.name || "") + "\"?",
       {
         title: "Hapus Pelanggan", yesText: "Ya, Hapus", yesClass: "btn-danger",
-        onConfirm: () => {
-          db.saveCustomers(db.customers().filter((x) => x.id !== id));
+        onConfirm: async () => {
+          await apiDelete("customers", id);
+          cache.customers = cache.customers.filter((x) => x.id !== id);
           renderCustomers();
           renderDashboard();
         },
@@ -1043,7 +1006,7 @@
   /* ---------------- Barang ---------------- */
   function renderItems() {
     const q = ($("#itemSearch").value || "").toLowerCase();
-    let items = db.items();
+    let items = cache.items;
     if (q) items = items.filter((i) => (i.name || "").toLowerCase().includes(q) || (i.code || "").toLowerCase().includes(q));
     items = [...items].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 
@@ -1088,7 +1051,7 @@
     $("#itemCodeView").value = "Dibuat otomatis saat disimpan";
 
     if (id) {
-      const i = db.items().find((x) => x.id === id);
+      const i = cache.items.find((x) => x.id === id);
       if (i) {
         $("#itemModalTitle").textContent = "Edit Barang";
         $("#itemId").value = i.id;
@@ -1115,7 +1078,7 @@
     );
   }
 
-  function persistItem(id) {
+  async function persistItem(id) {
     const data = {
       name: $("#itemName").value.trim(),
       category: $("#itemCategory").value,
@@ -1123,22 +1086,25 @@
       cost: Number($("#itemCost").value) || 0,
       price: Number($("#itemPrice").value) || 0,
     };
-    const items = db.items();
     if (id) {
-      const idx = items.findIndex((x) => x.id === id);
-      if (idx >= 0) items[idx] = { ...items[idx], ...data };
+      const idx = cache.items.findIndex((x) => x.id === id);
+      if (idx >= 0) {
+        cache.items[idx] = { ...cache.items[idx], ...data };
+        await apiPost("items", cache.items[idx]);
+      }
     } else {
-      items.push({ ...data, id: uid("i"), code: nextCode("item"), active: true, createdAt: new Date().toISOString() });
+      const newItem = { ...data, id: uid("i"), code: nextCodeLocal("item", cache.items), active: true, createdAt: new Date().toISOString() };
+      await apiPost("items", newItem);
+      cache.items.push(newItem);
     }
-    db.saveItems(items);
     bootstrap.Modal.getOrCreateInstance($("#itemModal")).hide();
     renderItems(); renderDashboard();
   }
 
   function deleteItem(id) {
-    const item = db.items().find((x) => x.id === id);
+    const item = cache.items.find((x) => x.id === id);
     if (!item) return;
-    if (db.orders().some((o) => (o.items || []).some((oi) => oi.itemId === id))) {
+    if (cache.orders.some((o) => (o.items || []).some((oi) => oi.itemId === id))) {
       askConfirm(
         "Barang \"" + (item.name || "") + "\" (" + item.code + ") sudah dipakai pada pesanan sehingga tidak dapat dihapus. Nonaktifkan agar tidak muncul di pesanan baru? Riwayat pesanan tetap utuh.",
         { title: "Nonaktifkan Barang", yesText: "Ya, Nonaktifkan", onConfirm: () => setActive("item", id, false) }
@@ -1147,8 +1113,9 @@
     }
     askConfirm("Hapus barang \"" + (item.name || "") + "\"?", {
       title: "Hapus Barang", yesText: "Ya, Hapus", yesClass: "btn-danger",
-      onConfirm: () => {
-        db.saveItems(db.items().filter((x) => x.id !== id));
+      onConfirm: async () => {
+        await apiDelete("items", id);
+        cache.items = cache.items.filter((x) => x.id !== id);
         renderItems(); renderDashboard();
       },
     });
@@ -1156,7 +1123,7 @@
 
   /* ---------------- Layanan ---------------- */
   function renderServiceOptions(selectedId, legacyName) {
-    const services = db.services();
+    const services = cache.services;
     const sel = $("#orderService");
     let options = `<option value=""${!selectedId && !legacyName ? " selected" : ""}>Tanpa Layanan</option>`;
     if (legacyName) options += `<option value="__legacy__" selected>${esc(legacyName)} (layanan lama)</option>`;
@@ -1168,7 +1135,7 @@
 
   function renderServices() {
     const q = ($("#serviceSearch").value || "").toLowerCase();
-    let services = db.services();
+    let services = cache.services;
     if (q) services = services.filter((s) => (s.name || "").toLowerCase().includes(q) || (s.code || "").toLowerCase().includes(q));
     services = [...services].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 
@@ -1201,7 +1168,7 @@
     $("#serviceCodeView").value = "Dibuat otomatis saat disimpan";
 
     if (id) {
-      const s = db.services().find((x) => x.id === id);
+      const s = cache.services.find((x) => x.id === id);
       if (s) {
         $("#serviceModalTitle").textContent = "Edit Layanan";
         $("#serviceId").value = s.id;
@@ -1229,24 +1196,27 @@
     );
   }
 
-  function persistService(id, name, price) {
-    const services = db.services();
+  async function persistService(id, name, price) {
     if (id) {
-      const idx = services.findIndex((x) => x.id === id);
-      if (idx >= 0) services[idx] = { ...services[idx], name, price };
+      const idx = cache.services.findIndex((x) => x.id === id);
+      if (idx >= 0) {
+        cache.services[idx] = { ...cache.services[idx], name, price };
+        await apiPost("services", cache.services[idx]);
+      }
     } else {
-      services.push({ id: uid("svc"), code: nextCode("service"), active: true, name, price });
+      const newSvc = { id: uid("svc"), code: nextCodeLocal("service", cache.services), active: true, name, price, createdAt: new Date().toISOString() };
+      await apiPost("services", newSvc);
+      cache.services.push(newSvc);
     }
-    db.saveServices(services);
     bootstrap.Modal.getOrCreateInstance($("#serviceModal")).hide();
     renderServices();
     renderOrders();
   }
 
   function deleteService(id) {
-    const svc = db.services().find((x) => x.id === id);
+    const svc = cache.services.find((x) => x.id === id);
     if (!svc) return;
-    if (db.orders().some((o) => o.serviceId === id)) {
+    if (cache.orders.some((o) => o.serviceId === id)) {
       askConfirm(
         "Layanan \"" + (svc.name || "") + "\" (" + svc.code + ") sudah dipakai pada pesanan sehingga tidak dapat dihapus. Nonaktifkan agar tidak muncul di pesanan baru? Riwayat pesanan tetap utuh.",
         { title: "Nonaktifkan Layanan", yesText: "Ya, Nonaktifkan", onConfirm: () => setActive("service", id, false) }
@@ -1255,16 +1225,34 @@
     }
     askConfirm("Hapus layanan \"" + (svc.name || "") + "\"?", {
       title: "Hapus Layanan", yesText: "Ya, Hapus", yesClass: "btn-danger",
-      onConfirm: () => {
-        db.saveServices(db.services().filter((x) => x.id !== id));
+      onConfirm: async () => {
+        await apiDelete("services", id);
+        cache.services = cache.services.filter((x) => x.id !== id);
         renderServices();
       },
     });
   }
 
+  async function setActive(kind, id, value) {
+    const map = {
+      customer: cache.customers,
+      item: cache.items,
+      service: cache.services,
+    }[kind];
+    if (!map) return;
+    const rec = map.find((x) => x.id === id);
+    if (!rec) return;
+    rec.active = value;
+    await apiPost(kind === "customer" ? "customers" : kind === "item" ? "items" : "services", rec);
+    if (kind === "customer") renderCustomers();
+    if (kind === "item") renderItems();
+    if (kind === "service") renderServices();
+    renderDashboard();
+  }
+
   /* ---------------- Laporan ---------------- */
   function reportFiltered() {
-    let orders = db.orders();
+    let orders = cache.orders;
     const from = $("#reportFrom").value;
     const to = $("#reportTo").value;
     if (from) orders = orders.filter((o) => (o.createdAt || "").slice(0, 10) >= from);
@@ -1366,7 +1354,6 @@
 
   /* ---------------- Event Binding ---------------- */
   function bindEvents() {
-    // Auth
     $("#loginForm").addEventListener("submit", handleLogin);
     $$("[data-toggle-pass]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1378,31 +1365,27 @@
     $("#logoutBtn").addEventListener("click", handleLogout);
     $("#confirmYes").addEventListener("click", runConfirm);
 
-    // Navigasi
     $$("[data-page]").forEach((el) => {
       el.addEventListener("click", () => navigate(el.dataset.page));
     });
 
-    // Sidebar mobile
     $("#sidebarToggle").addEventListener("click", openSidebar);
     $("#sidebarClose").addEventListener("click", closeSidebar);
     $("#sidebarBackdrop").addEventListener("click", closeSidebar);
-    // Tutup sidebar saat ukuran layar naik ke desktop
     window.addEventListener("resize", () => {
       if (window.innerWidth >= 992) closeSidebar();
     });
 
-    // Pesanan
     $("#btnAddOrder").addEventListener("click", () => openOrderForm());
     $("#btnAddOrderItem").addEventListener("click", () => {
-      $("#orderItemsList").insertAdjacentHTML("beforeend", orderItemRowHTML(db.items(), {}));
+      $("#orderItemsList").insertAdjacentHTML("beforeend", orderItemRowHTML(cache.items, {}));
     });
     $("#orderItemsList").addEventListener("click", (e) => {
       const btn = e.target.closest(".order-item-remove");
       if (!btn) return;
       btn.closest(".order-item-row").remove();
       if (!$("#orderItemsList").children.length) {
-        $("#orderItemsList").innerHTML = orderItemRowHTML(db.items(), {});
+        $("#orderItemsList").innerHTML = orderItemRowHTML(cache.items, {});
       }
       recalculateOrderPrice();
     });
@@ -1416,14 +1399,13 @@
     });
     $("#orderServiceFee").addEventListener("input", recalculateOrderPrice);
     $("#orderService").addEventListener("change", (e) => {
-      const svc = db.services().find((s) => s.id === e.target.value);
+      const svc = cache.services.find((s) => s.id === e.target.value);
       $("#orderServiceFee").value = svc ? (Number(svc.price) || 0) : 0;
       recalculateOrderPrice();
     });
     $("#orderItemsList").addEventListener("input", (e) => {
       if (e.target.matches(".order-item-select, .order-item-qty")) recalculateOrderPrice();
     });
-    // Dropdown pelanggan → auto-fill
     $("#orderCustomerSelect").addEventListener("change", (e) => {
       if (e.target.value) fillOrderFormFromCustomer(e.target.value);
       updateOrderCustomerInfo();
@@ -1438,7 +1420,6 @@
       else if (action === "delete") deleteOrder(id);
     });
 
-    // Pelanggan
     $("#btnAddCustomer").addEventListener("click", () => openCustomerForm());
     $("#customerForm").addEventListener("submit", saveCustomer);
     $("#customerSearch").addEventListener("input", renderCustomers);
@@ -1451,7 +1432,6 @@
       else if (action === "activate") setActive("customer", id, true);
     });
 
-    // Barang
     $("#btnAddItem").addEventListener("click", () => openItemForm());
     $("#itemForm").addEventListener("submit", saveItem);
     $("#itemSearch").addEventListener("input", renderItems);
@@ -1464,7 +1444,6 @@
       else if (action === "activate") setActive("item", id, true);
     });
 
-    // Layanan
     $("#btnAddService").addEventListener("click", () => openServiceForm());
     $("#serviceForm").addEventListener("submit", saveService);
     $("#serviceSearch").addEventListener("input", renderServices);
@@ -1477,7 +1456,6 @@
       else if (action === "activate") setActive("service", id, true);
     });
 
-    // Laporan
     $("#btnApplyReport").addEventListener("click", renderReports);
     $("#btnResetReport").addEventListener("click", () => {
       $("#reportFrom").value = "";
@@ -1486,13 +1464,11 @@
     });
     $("#btnExportPDF").addEventListener("click", exportPDF);
 
-    // Receipt
     $("#btnPrintReceipt").addEventListener("click", printReceipt);
   }
 
   /* ---------------- Init ---------------- */
   document.addEventListener("DOMContentLoaded", () => {
-    migrateData();
     bindEvents();
     initAuth();
   });
