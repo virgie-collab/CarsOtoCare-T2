@@ -168,10 +168,23 @@
       stock: Number(i.stock) || 0, cost: Number(i.cost) || 0, price: Number(i.price) || 0,
       createdAt: i.created_at,
     }));
-    cache.services = cache.services.map((s) => ({
+        cache.services = cache.services.map((s) => ({
       id: s.id, code: s.code, active: s.active, name: s.name, price: Number(s.price) || 0,
       createdAt: s.created_at,
     }));
+
+   
+    if (cache.services.length === 0) {
+      for (const svc of DEFAULT_SERVICES) {
+        const newSvc = {
+          ...svc,
+          active: true,
+          createdAt: new Date().toISOString(),
+        };
+        await apiPost("services", newSvc);
+        cache.services.push(newSvc);
+      }
+    }
   }
 
   /* ---------------- Modal Konfirmasi ---------------- */
